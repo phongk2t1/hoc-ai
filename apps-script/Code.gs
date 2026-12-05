@@ -322,7 +322,7 @@ function saveProgress(token, videoId, currentSeconds, playing) {
         found = true; break;
       }
     }
-    if (!found) pSheet.appendRow(["'" + s.phone, vid, false, false, sec, new Date()]);
+    if (!found) { ensureFirstStudyHeader_(pSheet); pSheet.appendRow(["'" + s.phone, vid, false, false, sec, new Date(), new Date()]); }
 
     if (playing) {
       const cache = CacheService.getScriptCache(), k = 'HOCAI_BEAT_' + s.token;
@@ -336,6 +336,12 @@ function saveProgress(token, videoId, currentSeconds, playing) {
     }
   } finally { lock.releaseLock(); }
   return true;
+}
+
+/** Cột G của Progress: ngày bắt đầu học bài (ghi một lần khi tạo dòng). */
+function ensureFirstStudyHeader_(pSheet) {
+  const h = pSheet.getRange(1, 7);
+  if (!h.getValue()) h.setValue('FirstStudyDate');
 }
 
 /* =========================================================
@@ -447,7 +453,7 @@ function submitExam(token, examId, answers) {
           found = true; break;
         }
       }
-      if (!found) pSheet.appendRow(["'" + s.phone, exam.videoId, true, true, 0, new Date()]);
+      if (!found) { ensureFirstStudyHeader_(pSheet); pSheet.appendRow(["'" + s.phone, exam.videoId, true, true, 0, new Date(), new Date()]); }
     }
   } finally { lock.releaseLock(); }
 
@@ -521,14 +527,22 @@ function getMasterMatrix(token) {
     }
   });
   // Số bài đã học: bài có ghi nhận xem video trong Progress (kể cả chưa thi)
-  const studied = {};
+  const studied = {}, firstDay = {};
+  const earlier = (p, v) => {
+    const d = v instanceof Date ? v : (v ? new Date(v) : null);
+    if (!d || isNaN(d.getTime())) return;
+    if (!firstDay[p] || d < firstDay[p]) firstDay[p] = d;
+  };
   const pSheet = db.getSheetByName('Progress');
   const pData = pSheet ? pSheet.getDataRange().getValues() : [];
   for (let k = 1; k < pData.length; k++) {
     const p = formatPhone(pData[k][0]), vid = String(pData[k][1] || '').trim();
     if (!p || !vid) continue;
     (studied[p] = studied[p] || {})[vid] = true;
+    earlier(p, pData[k][6]); // FirstStudyDate (dữ liệu mới)
+    earlier(p, pData[k][5]); // LastStudyDate (dữ liệu cũ: lấy ngày sớm nhất có ghi nhận)
   }
+  readResults_().forEach(r => earlier(r.phone, r.examTime));
   const rows = [];
   let stt = 1;
   for (let i = 1; i < uData.length; i++) {
@@ -539,7 +553,7 @@ function getMasterMatrix(token) {
     Object.keys(info.modules).forEach(v => { learned[v] = true; }); // đã thi bài nào thì cũng tính là đã học
     rows.push({
       stt: stt++, phone: phone, fullName: String(uData[i][1] || ''), unit: String(uData[i][2] || ''),
-      studiedCount: Object.keys(learned).length, studyMinutes: Math.round(Number(uData[i][5]) || 0),
+      studiedCount: Object.keys(learned).length, firstStudy: firstDay[phone] ? fmtDate_(firstDay[phone], 'dd/MM/yyyy') : '', studyMinutes: Math.round(Number(uData[i][5]) || 0),
       moduleScores: standard.map(id => info.modules[id] !== undefined ? info.modules[id] : ''),
       finalScore: info.finalScore, firstLogin: fmtDate_(uData[i][4]), finalExamTime: info.finalExamTime
     });
