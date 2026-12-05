@@ -812,6 +812,88 @@ async function deleteAdminUser(u) {
   }
 }
 
+/* ---------- Tra cứu điểm theo danh sách số điện thoại ---------- */
+let lookupData = null;
+
+function normPhone(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (/^84\d{9}$/.test(d)) d = '0' + d.slice(2);
+  if (d.length === 9) d = '0' + d;
+  return d;
+}
+
+async function runLookup() {
+  const raw = $('lookupPhones').value;
+  const phones = [];
+  raw.split(/[;,\n\r\t ]+/).map(normPhone).filter(Boolean).forEach(p => { if (!phones.includes(p)) phones.push(p); });
+  if (!phones.length) { toast('Nhập ít nhất một số điện thoại.', true); return; }
+  await withBusy('btnLookup', 'Đang tải', async () => {
+    const m = await api('getMasterMatrix', token);
+    const byPhone = {};
+    (m.rows || []).forEach(r => { byPhone[normPhone(r.phone)] = r; });
+    const rows = phones.map((p, i) => {
+      const r = byPhone[p];
+      return r ? { stt: i + 1, phone: p, fullName: r.fullName, scores: r.moduleScores, final: r.finalScore, found: true }
+               : { stt: i + 1, phone: p, fullName: 'Không tìm thấy tài khoản', scores: m.moduleHeaders.map(() => ''), final: '', found: false };
+    });
+    lookupData = { headers: m.moduleHeaders, rows: rows };
+    renderLookup();
+  });
+}
+
+function renderLookup() {
+  const d = lookupData;
+  if (!d) return;
+  $('lookupHead').innerHTML = '<tr><th>STT</th><th>Số điện thoại</th><th>Họ tên</th>' +
+    d.headers.map((id, i) => '<th class="score" title="' + esc(id) + '">Bài ' + (i + 1) + '</th>').join('') + '<th class="score">Thi cuối kỳ</th></tr>';
+  $('lookupBody').innerHTML = d.rows.map(r => '<tr' + (r.found ? '' : ' class="not-found"') + '><td>' + r.stt + '</td><td>' + esc(r.phone) + '</td><td><b>' + esc(r.fullName) + '</b></td>' +
+    r.scores.map(s => '<td class="score">' + esc(s) + '</td>').join('') + '<td class="score"><b>' + esc(r.final) + '</b></td></tr>').join('');
+  const miss = d.rows.filter(r => !r.found).length;
+  $('lookupSummary').textContent = d.rows.length + ' số điện thoại' + (miss ? ', ' + miss + ' số không có trong danh sách học viên' : '') + '.';
+  $('btnLookupExport').disabled = false;
+}
+
+/** Nạp thư viện SheetJS khi cần để xuất tệp .xlsx thật. */
+function loadSheetJS() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    sc.onload = () => window.XLSX ? resolve(window.XLSX) : reject(new Error('Không tải được thư viện Excel.'));
+    sc.onerror = () => reject(new Error('Không tải được thư viện Excel.'));
+    document.head.appendChild(sc);
+  });
+}
+
+async function exportLookupExcel() {
+  const d = lookupData;
+  if (!d || !d.rows.length) return;
+  const header = ['STT', 'Số điện thoại', 'Họ tên'].concat(d.headers.map((id, i) => 'Bài ' + (i + 1)), ['Thi cuối kỳ']);
+  const data = d.rows.map(r => [r.stt, r.phone, r.found ? r.fullName : '(không tìm thấy)'].concat(r.scores.map(s => s === '' ? '' : Number(s)), [r.final === '' ? '' : Number(r.final)]));
+  const name = 'Diem_hoc_vien_' + new Date().toISOString().slice(0, 10);
+  await withBusy('btnLookupExport', 'Đang xuất', async () => {
+    try {
+      const X = await loadSheetJS();
+      const ws = X.utils.aoa_to_sheet([header].concat(data));
+      data.forEach((row, i) => { const c = ws[X.utils.encode_cell({ r: i + 1, c: 1 })]; if (c) { c.t = 's'; c.v = String(row[1]); } }); // giữ số 0 đầu
+      ws['!cols'] = [{ wch: 5 }, { wch: 13 }, { wch: 28 }].concat(d.headers.map(() => ({ wch: 7 })), [{ wch: 11 }]);
+      const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, ws, 'Bảng điểm');
+      X.writeFile(wb, name + '.xlsx');
+    } catch (e) {
+      // Dự phòng: CSV mở được bằng Excel
+      const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const lines = [header.map(q).join(',')].concat(data.map(r => r.map((v, i) => i === 1 ? q('\'' + v) : q(v)).join(',')));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' }));
+      a.download = name + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+      toast('Đã xuất dạng CSV (mở được bằng Excel).');
+      return;
+    }
+    toast('Đã xuất bảng điểm ' + d.rows.length + ' học viên.');
+  });
+}
+
 function closeUserEdit() { $('userEditForm').hidden = true; }
 
 async function saveAdminUser() {
@@ -834,7 +916,8 @@ async function saveAdminUser() {
 
 function adminTab(name) {
   document.querySelectorAll('#adminDialog .tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
-  ['results', 'videos', 'users'].forEach(n => { $('tab-' + n).hidden = n !== name; });
+  ['results', 'videos', 'users', 'lookup'].forEach(n => { $('tab-' + n).hidden = n !== name; });
+  if (name === 'lookup') setTimeout(() => $('lookupPhones').focus(), 50);
 }
 
 function renderAdminResults() {

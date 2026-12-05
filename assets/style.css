@@ -412,6 +412,14 @@ code { font-size: 13px; background: var(--paper); padding: 2px 6px; border-radiu
 .user-edit input { height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 15px; }
 .user-edit input[readonly] { background: var(--paper); color: var(--ink-2); }
 .user-edit input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(31, 86, 224, .15); }
+.lookup-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+.lookup-form label { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.lookup-form textarea { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 15px; resize: vertical; min-height: 80px; }
+.lookup-form textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(31, 86, 224, .15); }
+td.score { text-align: center; font-variant-numeric: tabular-nums; }
+th.score { text-align: center; }
+tr.not-found td { color: var(--red); }
+#lookupBody td:nth-child(3), #lookupBody td:nth-child(2) { white-space: nowrap; }
 .user-tools { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 4px; }
 .user-tools .filter { margin-bottom: 10px; }
 tr.row-flash td { background: var(--green-soft) !important; }
