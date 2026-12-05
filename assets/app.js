@@ -833,8 +833,8 @@ async function runLookup() {
     (m.rows || []).forEach(r => { byPhone[normPhone(r.phone)] = r; });
     const rows = phones.map((p, i) => {
       const r = byPhone[p];
-      return r ? { stt: i + 1, phone: p, fullName: r.fullName, scores: r.moduleScores, final: r.finalScore, found: true }
-               : { stt: i + 1, phone: p, fullName: 'Không tìm thấy tài khoản', scores: m.moduleHeaders.map(() => ''), final: '', found: false };
+      return r ? { stt: i + 1, phone: p, fullName: r.fullName, studied: r.studiedCount === undefined ? '' : r.studiedCount, scores: r.moduleScores, final: r.finalScore, found: true }
+               : { stt: i + 1, phone: p, fullName: 'Không tìm thấy tài khoản', studied: '', scores: m.moduleHeaders.map(() => ''), final: '', found: false };
     });
     lookupData = { headers: m.moduleHeaders, rows: rows };
     renderLookup();
@@ -844,9 +844,9 @@ async function runLookup() {
 function renderLookup() {
   const d = lookupData;
   if (!d) return;
-  $('lookupHead').innerHTML = '<tr><th>STT</th><th>Số điện thoại</th><th>Họ tên</th>' +
+  $('lookupHead').innerHTML = '<tr><th>STT</th><th>Số điện thoại</th><th>Họ tên</th><th class="score" title="Số bài đã mở xem video">Đã học</th>' +
     d.headers.map((id, i) => '<th class="score" title="' + esc(id) + '">Bài ' + (i + 1) + '</th>').join('') + '<th class="score">Thi cuối kỳ</th></tr>';
-  $('lookupBody').innerHTML = d.rows.map(r => '<tr' + (r.found ? '' : ' class="not-found"') + '><td>' + r.stt + '</td><td>' + esc(r.phone) + '</td><td><b>' + esc(r.fullName) + '</b></td>' +
+  $('lookupBody').innerHTML = d.rows.map(r => '<tr' + (r.found ? '' : ' class="not-found"') + '><td>' + r.stt + '</td><td>' + esc(r.phone) + '</td><td><b>' + esc(r.fullName) + '</b></td><td class="score">' + (r.studied === '' ? '' : esc(r.studied) + '/' + d.headers.length) + '</td>' +
     r.scores.map(s => '<td class="score">' + esc(s) + '</td>').join('') + '<td class="score"><b>' + esc(r.final) + '</b></td></tr>').join('');
   const miss = d.rows.filter(r => !r.found).length;
   $('lookupSummary').textContent = d.rows.length + ' số điện thoại' + (miss ? ', ' + miss + ' số không có trong danh sách học viên' : '') + '.';
@@ -868,15 +868,15 @@ function loadSheetJS() {
 async function exportLookupExcel() {
   const d = lookupData;
   if (!d || !d.rows.length) return;
-  const header = ['STT', 'Số điện thoại', 'Họ tên'].concat(d.headers.map((id, i) => 'Bài ' + (i + 1)), ['Thi cuối kỳ']);
-  const data = d.rows.map(r => [r.stt, r.phone, r.found ? r.fullName : '(không tìm thấy)'].concat(r.scores.map(s => s === '' ? '' : Number(s)), [r.final === '' ? '' : Number(r.final)]));
+  const header = ['STT', 'Số điện thoại', 'Họ tên', 'Đã học (số bài)'].concat(d.headers.map((id, i) => 'Bài ' + (i + 1)), ['Thi cuối kỳ']);
+  const data = d.rows.map(r => [r.stt, r.phone, r.found ? r.fullName : '(không tìm thấy)', r.studied === '' ? '' : Number(r.studied)].concat(r.scores.map(s => s === '' ? '' : Number(s)), [r.final === '' ? '' : Number(r.final)]));
   const name = 'Diem_hoc_vien_' + new Date().toISOString().slice(0, 10);
   await withBusy('btnLookupExport', 'Đang xuất', async () => {
     try {
       const X = await loadSheetJS();
       const ws = X.utils.aoa_to_sheet([header].concat(data));
       data.forEach((row, i) => { const c = ws[X.utils.encode_cell({ r: i + 1, c: 1 })]; if (c) { c.t = 's'; c.v = String(row[1]); } }); // giữ số 0 đầu
-      ws['!cols'] = [{ wch: 5 }, { wch: 13 }, { wch: 28 }].concat(d.headers.map(() => ({ wch: 7 })), [{ wch: 11 }]);
+      ws['!cols'] = [{ wch: 5 }, { wch: 13 }, { wch: 28 }, { wch: 14 }].concat(d.headers.map(() => ({ wch: 7 })), [{ wch: 11 }]);
       const wb = X.utils.book_new();
       X.utils.book_append_sheet(wb, ws, 'Bảng điểm');
       X.writeFile(wb, name + '.xlsx');
@@ -984,9 +984,9 @@ async function exportMasterExcel() {
     const m = await api('getMasterMatrix', token);
     if (!m || !m.rows || !m.rows.length) { toast('Chưa có học viên để xuất bảng điểm.', true); return; }
     const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-    const headers = ['STT', 'Số điện thoại', 'Họ và tên', 'Đơn vị'].concat(m.moduleHeaders.map(id => 'Điểm ' + id), ['Điểm thi hết môn', 'Ngày đăng ký', 'Thời gian thi hết môn']);
+    const headers = ['STT', 'Số điện thoại', 'Họ và tên', 'Đơn vị', 'Đã học (số bài)'].concat(m.moduleHeaders.map(id => 'Điểm ' + id), ['Điểm thi hết môn', 'Ngày đăng ký', 'Thời gian thi hết môn']);
     const lines = [headers.map(q).join(',')];
-    m.rows.forEach(r => lines.push([r.stt, q('\'' + r.phone), q(r.fullName), q(r.unit)].concat(r.moduleScores.map(s => s === '' ? '""' : s), [r.finalScore === '' ? '""' : r.finalScore, q(r.firstLogin), q(r.finalExamTime)]).join(',')));
+    m.rows.forEach(r => lines.push([r.stt, q('\'' + r.phone), q(r.fullName), q(r.unit), r.studiedCount === undefined ? '""' : r.studiedCount].concat(r.moduleScores.map(s => s === '' ? '""' : s), [r.finalScore === '' ? '""' : r.finalScore, q(r.firstLogin), q(r.finalExamTime)]).join(',')));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' }));
     a.download = 'Bang_Diem_Tong_Hop_AI_' + new Date().toISOString().slice(0, 10) + '.csv';

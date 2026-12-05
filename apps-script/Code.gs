@@ -520,14 +520,26 @@ function getMasterMatrix(token) {
       if (m.finalScore === '' || r.score >= m.finalScore) { m.finalScore = r.score; m.finalExamTime = fmtDate_(r.examTime); }
     }
   });
+  // Số bài đã học: bài có ghi nhận xem video trong Progress (kể cả chưa thi)
+  const studied = {};
+  const pSheet = db.getSheetByName('Progress');
+  const pData = pSheet ? pSheet.getDataRange().getValues() : [];
+  for (let k = 1; k < pData.length; k++) {
+    const p = formatPhone(pData[k][0]), vid = String(pData[k][1] || '').trim();
+    if (!p || !vid) continue;
+    (studied[p] = studied[p] || {})[vid] = true;
+  }
   const rows = [];
   let stt = 1;
   for (let i = 1; i < uData.length; i++) {
     const phone = formatPhone(uData[i][0]);
     if (!phone) continue;
     const info = map[phone] || { modules: {}, finalScore: '', finalExamTime: '' };
+    const learned = Object.assign({}, studied[phone] || {});
+    Object.keys(info.modules).forEach(v => { learned[v] = true; }); // đã thi bài nào thì cũng tính là đã học
     rows.push({
       stt: stt++, phone: phone, fullName: String(uData[i][1] || ''), unit: String(uData[i][2] || ''),
+      studiedCount: Object.keys(learned).length, studyMinutes: Math.round(Number(uData[i][5]) || 0),
       moduleScores: standard.map(id => info.modules[id] !== undefined ? info.modules[id] : ''),
       finalScore: info.finalScore, firstLogin: fmtDate_(uData[i][4]), finalExamTime: info.finalExamTime
     });
