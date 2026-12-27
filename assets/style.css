@@ -494,7 +494,12 @@ dialog.sheet-fallback[open] { position: fixed; inset: 0; margin: auto; z-index: 
 .toast.err { background: var(--red); }
 
 /* ---------- Responsive ---------- */
+@media (max-width: 1320px) { /* đẩy tranh sang phải, không đè lên chữ */
+  .welcome-art { width: calc(100% + 180px); }
+}
 @media (max-width: 1080px) {
+  .welcome-inner { padding-bottom: 290px; }
+  .welcome-art { width: 100%; height: 330px; -webkit-mask-image: linear-gradient(transparent, #000 11%); mask-image: linear-gradient(transparent, #000 11%); }
   .course { grid-template-columns: minmax(0, 1fr) 330px; }
 }
 @media (max-width: 900px) {
@@ -511,8 +516,7 @@ dialog.sheet-fallback[open] { position: fixed; inset: 0; margin: auto; z-index: 
   .user-chip .who { display: none; }
   .chip-edit { font-size: 12.5px; padding: 0 2px 0 0; }
   .welcome h1 { max-width: none; font-size: clamp(33px, 9.4vw, 40px); line-height: 1.12; }
-  .welcome-inner { padding-top: 32px; padding-bottom: 290px; }
-  .welcome-art { height: 330px; -webkit-mask-image: linear-gradient(transparent, #000 11%); mask-image: linear-gradient(transparent, #000 11%); }
+  .welcome-inner { padding-top: 32px; }
   .lock-screen { padding: 12px 24px; gap: 14px; }
   .lock-screen svg { display: none; }
   .toast { bottom: max(88px, env(safe-area-inset-bottom)); }
