@@ -7,6 +7,9 @@
   <meta name="description" content="16 bài học video về ứng dụng trí tuệ nhân tạo trong công việc, kèm bài kiểm tra sau mỗi bài và thi hết môn.">
   <meta name="theme-color" content="#0A2463">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%230A2463'/><circle cx='20' cy='44' r='6' fill='%23fff'/><circle cx='44' cy='20' r='6' fill='%23E8A317'/><path d='M20 44 C20 28 44 36 44 20' stroke='%23fff' stroke-width='4' fill='none'/></svg>">
+  <link rel="manifest" href="assets/app.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="Học AI">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -31,6 +34,11 @@
   </header>
 
   <div id="viewHome">
+  <div id="installBar" class="install-bar" hidden>
+    <p><b>Thêm Học AI ra màn hình</b>Chạm biểu tượng là học tiếp.</p>
+    <button class="btn btn-primary btn-sm" type="button" onclick="installApp()">Thêm</button>
+    <button class="icon-btn" type="button" aria-label="Ẩn lời mời" onclick="hideInstallBar()">✕</button>
+  </div>
   <section id="welcome" class="welcome">
     <div class="welcome-inner">
       <div class="welcome-copy">
@@ -67,26 +75,8 @@
 
   <main id="course" class="course">
     <section class="stage" aria-label="Bài học đang xem">
-      <div id="playerFrame" class="player-frame" oncontextmenu="return false;">
+      <div id="playerFrame" class="player-frame locked">
         <div id="player"></div>
-        <button id="playerShield" class="player-shield" type="button" aria-label="Phát hoặc tạm dừng video" onclick="togglePlay()"></button>
-        <div id="playerPoster" class="player-poster" aria-hidden="true">
-          <span class="poster-play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>
-        </div>
-        <div id="playerControls" class="player-controls" hidden>
-          <button id="ctlPlay" class="ctl-btn" type="button" aria-label="Phát" onclick="togglePlay()"></button>
-          <span id="ctlTime" class="ctl-time">0:00</span>
-          <div class="ctl-seek">
-            <div class="ctl-seek-track"><span id="ctlWatched" class="ctl-watched"></span><span id="ctlPlayed" class="ctl-played"></span></div>
-            <input id="ctlSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="Vị trí video" oninput="seekFromBar(this.value)">
-          </div>
-          <span id="ctlDur" class="ctl-time">0:00</span>
-          <button id="ctlMute" class="ctl-btn" type="button" aria-label="Tắt tiếng" onclick="toggleMute()"></button>
-          <select id="ctlSpeed" class="ctl-speed" aria-label="Tốc độ phát" onchange="setSpeed(this.value)">
-            <option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option>
-          </select>
-          <button id="ctlFull" class="ctl-btn" type="button" aria-label="Toàn màn hình" onclick="toggleFullscreen()"></button>
-        </div>
         <div id="lockScreen" class="lock-screen">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
           <p><b>Đăng nhập để xem video</b>Tiến độ học sẽ được lưu theo số điện thoại của bạn.</p>
@@ -226,7 +216,7 @@
           <li><b>30 câu</b> trắc nghiệm, lấy ngẫu nhiên từ tất cả bài học, mỗi bài ít nhất 2 câu.</li>
           <li>Đạt khi trả lời đúng từ <b>20 câu</b> trở lên.</li>
           <li>Không giới hạn thời gian. Có thể thi lại nhiều lần, hệ thống ghi nhận điểm cao nhất.</li>
-          <li>Không tải lại hoặc rời trang khi đang làm bài, nếu không bài làm sẽ mất.</li>
+          <li>Bài đang làm được tự lưu trên thiết bị này. Nếu lỡ rời trang, mở lại trong vòng 6 giờ để làm tiếp.</li>
         </ul>
         <button id="btnStartFinal" class="btn btn-gold" type="button" onclick="beginFinalExam()">Bắt đầu làm bài</button>
       </div>
@@ -249,10 +239,53 @@
       <p>Nâng cao kỹ năng số và ứng dụng trí tuệ nhân tạo thực chiến.</p>
     </div>
     <div class="footer-meta">
+      <a id="installLink" href="#" onclick="installApp(); return false;" hidden>Thêm biểu tượng ra màn hình</a>
       <a id="contactLink" href="#"></a>
       <span>© 2026 Nguyễn Phong</span>
     </div>
   </footer>
+
+  <!-- Đang mở trong Zalo: mời mở bằng trình duyệt -->
+  <dialog id="zaloDialog" class="sheet sheet-sm" aria-labelledby="zaloTitle">
+    <div class="sheet-head"><h2 id="zaloTitle" tabindex="-1" autofocus>Mở bằng trình duyệt để học</h2></div>
+    <div class="sheet-body stack">
+      <p>Bạn đang xem trang trong Zalo. Mở bằng trình duyệt của điện thoại để xem video ổn định và thêm được biểu tượng Học AI ra màn hình.</p>
+      <button id="btnOpenOutside" class="btn btn-primary btn-block" type="button" onclick="openOutside()">Mở bằng trình duyệt</button>
+      <p>Nếu chưa mở được, bấm dấu <b>⋯</b> hoặc <b>⋮</b> ở góc trên màn hình Zalo rồi chọn <b>Mở bằng trình duyệt</b>.</p>
+      <button class="btn btn-quiet btn-block" type="button" onclick="copyPageLink(this)">Chép đường link</button>
+      <button class="btn btn-quiet btn-block" type="button" onclick="closeDialog('zaloDialog')">Tiếp tục trong Zalo</button>
+    </div>
+  </dialog>
+
+  <!-- Hướng dẫn thêm biểu tượng khi trình duyệt không cho cài bằng một nút -->
+  <dialog id="installDialog" class="sheet sheet-sm" aria-labelledby="installTitle">
+    <div class="sheet-head">
+      <h2 id="installTitle" tabindex="-1" autofocus>Thêm biểu tượng Học AI</h2>
+      <button class="icon-btn" type="button" aria-label="Đóng" onclick="closeDialog('installDialog')">✕</button>
+    </div>
+    <div class="sheet-body">
+      <ol id="installIos" class="steps" hidden>
+        <li>Bấm nút <b>Chia sẻ</b> (hình vuông có mũi tên lên). Nếu không thấy, bấm dấu <b>⋯</b> trước.</li>
+        <li>Kéo xuống, chọn <b>Thêm vào MH chính</b>.</li>
+        <li>Bấm <b>Thêm</b>. Lần đầu mở từ biểu tượng, nhập lại số điện thoại một lần.</li>
+      </ol>
+      <ol id="installAndroid" class="steps" hidden>
+        <li>Bấm dấu <b>⋮</b> ở góc trên bên phải trình duyệt.</li>
+        <li>Chọn <b>Thêm vào màn hình chính</b> hoặc <b>Cài đặt ứng dụng</b>.</li>
+        <li>Bấm <b>Cài đặt</b> hoặc <b>Thêm</b>.</li>
+      </ol>
+      <ol id="installMac" class="steps" hidden>
+        <li>Trên thanh menu Safari, chọn <b>Tệp</b> (File).</li>
+        <li>Chọn <b>Thêm vào Dock</b> (Add to Dock), rồi bấm <b>Thêm</b>. Cần macOS Sonoma 14 trở lên.</li>
+        <li>Lần đầu mở từ biểu tượng, nhập lại số điện thoại nếu được hỏi.</li>
+      </ol>
+      <ol id="installDesktop" class="steps" hidden>
+        <li>Mở trang này bằng <b>Chrome</b> hoặc <b>Edge</b>.</li>
+        <li>Bấm biểu tượng <b>cài đặt</b> ở cuối thanh địa chỉ, hoặc mở menu của trình duyệt và tìm mục cài trang này thành ứng dụng.</li>
+        <li>Bấm <b>Cài đặt</b>. Nếu chưa thấy biểu tượng ngoài màn hình, tìm <b>Học AI</b> trong menu Start rồi kéo ra.</li>
+      </ol>
+    </div>
+  </dialog>
 
   <!-- Bảng xếp hạng -->
   <dialog id="leaderboardDialog" class="sheet sheet-sm" aria-labelledby="lbTitle">

@@ -6,11 +6,6 @@ const LS_TOKEN = 'hocai_token';
 const LS_PHONE = 'study_user_phone';
 const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>',
-  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>',
-  vol: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  full: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   logout: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 };
 
@@ -89,7 +84,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (CFG.CONTACT_EMAIL) { $('contactLink').href = 'mailto:' + CFG.CONTACT_EMAIL; $('contactLink').textContent = CFG.CONTACT_EMAIL; }
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) closeDialog(d.id); }));
   window.addEventListener('hashchange', route);
-  window.addEventListener('beforeunload', e => { if (currentExam) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (currentExam && !currentExam.saved) { e.preventDefault(); e.returnValue = ''; } });
 
   checkForUpdate();
   route(); // hiện ngay trang theo địa chỉ, không chờ máy chủ
@@ -147,7 +142,8 @@ function route() {
   const h = location.hash.replace(/\?.*$/, '');
   // Rời trang thi khi đang làm bài: hỏi lại
   if (currentExam && h !== lastHash && (lastHash === '#thi-het-mon' || lastHash.indexOf('#kiem-tra/') === 0)) {
-    if (!confirm('Rời trang làm bài? Bài làm chưa nộp sẽ bị mất.')) { history.replaceState(null, '', lastHash); return; }
+    if (currentExam.saved) toast('Bài làm đã được lưu. Mở lại bài kiểm tra để làm tiếp.');
+    else if (!confirm('Rời trang làm bài? Bài làm chưa nộp sẽ bị mất.')) { history.replaceState(null, '', lastHash); return; }
     currentExam = null;
   }
   lastHash = h;
@@ -170,6 +166,7 @@ function route() {
     if (!currentExam) resetFinalPage();
     if (!authReady) { const b = $('btnStartFinal'); b.disabled = true; b.textContent = 'Đang kiểm tra đăng nhập…'; return; }
     if (!currentUser) { sessionStorage.setItem(LS_RETURN, '#thi-het-mon'); location.hash = '#dang-nhap'; toast('Đăng nhập để thi hết môn.'); return; }
+    if (!currentExam && restoreExam('FINAL', '')) $('finalIntro').hidden = true;
   } else if (view === 'viewProfile') {
     openProfilePage();
   } else if (view === 'viewModule') {
@@ -331,12 +328,15 @@ async function logout() {
   const t = token;
   localStorage.removeItem(LS_TOKEN);
   localStorage.removeItem(LS_PHONE);
+  clearDraft('MODUL'); clearDraft('FINAL');
+  currentExam = null;
   try { if (t) await api('logout', t); } catch (e) {}
   location.reload();
 }
 
 function applyLockState() {
   $('lockScreen').hidden = !!currentUser;
+  $('playerFrame').classList.toggle('locked', !currentUser);
   if (!currentUser && player && typeof player.pauseVideo === 'function') player.pauseVideo();
 }
 
@@ -404,9 +404,6 @@ function selectVideo(video, initial) {
 
   if (!currentUser) { applyLockState(); return; }
   if (!video.youtubeId) { toast('Bài học này chưa có video.', true); return; }
-  $('playerPoster').style.backgroundImage = 'url("https://i.ytimg.com/vi/' + encodeURIComponent(video.youtubeId) + '/hqdefault.jpg")';
-  $('playerControls').hidden = false;
-  setPlayingState(-1);
   if (isPlayerReady) player.loadVideoById({ videoId: video.youtubeId, startSeconds: resumeSec });
   else pendingVideo = { id: video.youtubeId, start: resumeSec };
   startProgressLock();
@@ -423,7 +420,7 @@ function watchedEnough() { return videoDuration > 0 && maxTimeViewed >= videoDur
 function updateExamButton() {
   const btn = $('btnModuleExam'), note = $('watchNote');
   if (!currentUser) { btn.disabled = true; note.className = 'watch-note'; note.textContent = 'Đăng nhập để học và làm bài kiểm tra.'; return; }
-  const open = currentUser.isAdmin || (currentVideo && currentVideo.completed) || watchedEnough();
+  const open = currentUser.isAdmin || (currentVideo && (currentVideo.completed || readDraft('MODUL', currentVideo.id))) || watchedEnough();
   btn.disabled = !open;
   note.className = 'watch-note' + (currentVideo && currentVideo.completed ? ' ok' : '');
   if (currentVideo && currentVideo.completed) note.textContent = 'Bạn đã hoàn thành bài này. Có thể xem lại và tua tự do.';
@@ -445,7 +442,7 @@ function setWatch(cur, dur) {
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('player', {
     height: '100%', width: '100%', videoId: '',
-    playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, cc_load_policy: 0, origin: location.origin },
+    playerVars: { playsinline: 1, rel: 0, iv_load_policy: 3, origin: location.origin },
     events: {
       onReady: () => {
         isPlayerReady = true;
@@ -457,18 +454,30 @@ function onYouTubeIframeAPIReady() {
 }
 window.onYouTubeIframeAPIReady = onYouTubeIframeAPIReady;
 
+let lastTick = 0;
+/** Ghi nhận đoạn đã xem; nếu tua quá đoạn đó thì kéo về và trả về false. */
+function trackProgress() {
+  const cur = player.getCurrentTime(), dur = player.getDuration(), now = Date.now();
+  if (dur > 0) videoDuration = dur;
+  // Tính theo thời gian thật và tốc độ phát, vì trình duyệt làm chậm bộ đếm khi trang chạy nền
+  const allowed = (now - lastTick) / 1000 * player.getPlaybackRate() + 2;
+  lastTick = now;
+  if (!canSkip() && cur > maxTimeViewed + allowed) {
+    player.seekTo(maxTimeViewed, true);
+    toast('Chỉ tua đến đoạn bạn đã xem. Hoàn thành bài kiểm tra để tua tự do.');
+    return false;
+  }
+  maxTimeViewed = Math.max(maxTimeViewed, cur);
+  return true;
+}
+
 function startProgressLock() {
   if (checkInterval) clearInterval(checkInterval);
+  lastTick = Date.now();
   checkInterval = setInterval(() => {
     if (!player || typeof player.getCurrentTime !== 'function') return;
-    const cur = player.getCurrentTime(), dur = player.getDuration();
-    if (dur > 0) videoDuration = dur;
-    if (!canSkip()) {
-      if (cur > maxTimeViewed + 2) { player.seekTo(maxTimeViewed, true); return; }
-      maxTimeViewed = Math.max(maxTimeViewed, cur);
-    } else maxTimeViewed = Math.max(maxTimeViewed, cur);
-    setWatch(cur, dur);
-    updateControls(cur, dur);
+    if (!trackProgress()) return;
+    setWatch(player.getCurrentTime(), videoDuration);
     if ($('btnModuleExam').disabled && watchedEnough()) updateExamButton();
   }, 500);
 }
@@ -482,34 +491,21 @@ function startHeartbeat() {
 
 function saveProgressNow(playing) {
   if (!currentUser || !currentVideo || !player || typeof player.getCurrentTime !== 'function') return;
-  const sec = player.getCurrentTime();
+  const cur = player.getCurrentTime(), sec = canSkip() ? cur : Math.min(cur, maxTimeViewed); // không lưu vị trí tua vượt
   if (sec > 5) api('saveProgress', token, currentVideo.id, sec, !!playing).catch(() => {});
   if (!currentVideo.completed && sec > 0) currentVideo.resumeTime = Math.floor(sec);
 }
 
 function onPlayerStateChange(ev) {
-  setPlayingState(ev.data);
   if (ev.data === YT.PlayerState.PAUSED) saveProgressNow(false);
   if (ev.data === YT.PlayerState.ENDED) {
+    if (!trackProgress() || (!canSkip() && !watchedEnough())) { player.playVideo(); return; } // kéo thẳng đến cuối: chưa tính là xem hết, phát tiếp chỗ cũ
     saveProgressNow(false);
-    maxTimeViewed = Math.max(maxTimeViewed, videoDuration);
     updateExamButton();
     renderPath();
     if (currentVideo && !currentVideo.completed) toast('Bạn đã xem hết video. Hãy làm bài kiểm tra để hoàn thành bài học.');
+    setTimeout(() => { try { player.seekTo(0, true); player.pauseVideo(); } catch (e) {} }, 400); // không dừng ở màn hình video gợi ý
   }
-}
-
-/* ---------- Trình phát riêng (ẩn giao diện YouTube) ---------- */
-
-function setPlayingState(state) {
-  const f = $('playerFrame');
-  const playing = state === 1, buffering = state === 3;
-  f.classList.toggle('is-playing', playing);
-  f.classList.toggle('is-buffering', buffering);
-  $('ctlPlay').innerHTML = playing || buffering ? ICON.pause : ICON.play;
-  $('ctlPlay').setAttribute('aria-label', playing ? 'Tạm dừng' : 'Phát');
-  if (state === 0) setTimeout(() => { try { player.seekTo(0, true); player.pauseVideo(); } catch (e) {} }, 400); // xem hết: không để YouTube hiện video gợi ý
-  wakeControls();
 }
 
 function togglePlay() {
@@ -518,58 +514,10 @@ function togglePlay() {
   if (st === 1 || st === 3) player.pauseVideo(); else player.playVideo();
 }
 
-function seekFromBar(v) {
-  if (!player || !videoDuration) return;
-  let t = (Number(v) / 1000) * videoDuration;
-  if (!canSkip() && t > maxTimeViewed) { t = maxTimeViewed; toast('Chỉ tua đến đoạn bạn đã xem. Hoàn thành bài kiểm tra để tua tự do.'); }
-  player.seekTo(t, true);
-  updateControls(t, videoDuration);
-}
-
-function updateControls(cur, dur) {
-  if (!dur) return;
-  const seek = $('ctlSeek');
-  if (document.activeElement !== seek) seek.value = String(Math.round((cur / dur) * 1000));
-  $('ctlPlayed').style.width = Math.min(100, (cur / dur) * 100) + '%';
-  $('ctlWatched').style.width = (canSkip() ? 100 : Math.min(100, (maxTimeViewed / dur) * 100)) + '%';
-  $('ctlTime').textContent = fmt(cur);
-  $('ctlDur').textContent = fmt(dur);
-}
-
-function toggleMute() {
-  if (!player || typeof player.isMuted !== 'function') return;
-  if (player.isMuted()) player.unMute(); else player.mute();
-  setTimeout(() => { $('ctlMute').innerHTML = player.isMuted() ? ICON.muted : ICON.vol; }, 50);
-}
-
-function setSpeed(v) { if (player && player.setPlaybackRate) player.setPlaybackRate(Number(v)); }
-
-function toggleFullscreen() {
-  const f = $('playerFrame');
-  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-  else if (f.requestFullscreen) f.requestFullscreen();
-  else if (f.webkitRequestFullscreen) f.webkitRequestFullscreen();
-}
-
-let idleTimer = null;
-function wakeControls() {
-  const f = $('playerFrame');
-  f.classList.remove('idle');
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => f.classList.add('idle'), 2500);
-}
-
-window.addEventListener('DOMContentLoaded', () => {
-  $('ctlPlay').innerHTML = ICON.play; $('ctlMute').innerHTML = ICON.vol; $('ctlFull').innerHTML = ICON.full;
-  if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) $('ctlFull').hidden = true;
-  const f = $('playerFrame');
-  ['mousemove', 'touchstart', 'focusin'].forEach(e => f.addEventListener(e, wakeControls, { passive: true }));
-  document.addEventListener('keydown', e => {
-    if (!currentUser || document.querySelector('dialog[open]')) return;
-    const tag = (e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (tag === 'button' && e.target.id !== 'playerShield')) return;
-    if (e.code === 'Space' || e.key === 'k') { e.preventDefault(); togglePlay(); }
-  });
+document.addEventListener('keydown', e => {
+  if (!currentUser || document.querySelector('dialog[open]')) return;
+  if (['input', 'textarea', 'select', 'button'].includes((e.target.tagName || '').toLowerCase())) return;
+  if (e.code === 'Space' || e.key === 'k') { e.preventDefault(); togglePlay(); }
 });
 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveProgressNow(false); });
@@ -577,8 +525,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 /* ================= THI TRẮC NGHIỆM ================= */
 
 const EXAM_UI = {
-  MODUL: { q: 'moduleQuestions', r: 'moduleResult', p: 'moduleProgress', b: 'btnSubmitModule' },
-  FINAL: { q: 'finalQuestions', r: 'finalResult', p: 'finalProgress', b: 'btnSubmitFinal' }
+  MODUL: { q: 'moduleQuestions', r: 'moduleResult', p: 'moduleProgress', b: 'btnSubmitModule', bar: 'moduleBar' },
+  FINAL: { q: 'finalQuestions', r: 'finalResult', p: 'finalProgress', b: 'btnSubmitFinal', bar: 'finalBar' }
 };
 
 function requireLogin() { if (currentUser) return true; focusLogin(); toast('Đăng nhập để làm bài kiểm tra.', true); return false; }
@@ -614,6 +562,7 @@ async function openModulePage(videoId) {
   moduleVideo = v;
   const idx = videoList.indexOf(v);
   $('moduleLesson').textContent = 'Bài ' + (idx + 1) + ': ' + v.title;
+  if (restoreExam('MODUL', v.id)) return;
   if (!(currentUser.isAdmin || v.completed || moduleAllowed === v.id)) {
     $('moduleQuestions').innerHTML = '';
     $('moduleBlocked').hidden = false;
@@ -631,8 +580,7 @@ async function beginModuleExam() {
   window.scrollTo(0, 0);
   try {
     const res = await api('getModuleExam', token, moduleVideo.id);
-    showExam(res, 'MODUL');
-    if (res.success) { $('moduleBar').hidden = false; const b = $('btnSubmitModule'); b.hidden = false; b.disabled = false; b.textContent = 'Nộp bài'; }
+    showExam(res, 'MODUL', moduleVideo.id);
   } catch (e) { $('moduleQuestions').innerHTML = '<p class="notice">' + esc(e.message) + '</p>'; }
 }
 
@@ -666,8 +614,7 @@ async function beginFinalExam() {
   window.scrollTo(0, 0);
   try {
     const res = await api('getFinalExam', token);
-    showExam(res, 'FINAL');
-    if (res.success) { $('finalBar').hidden = false; const b = $('btnSubmitFinal'); b.hidden = false; b.disabled = false; b.textContent = 'Nộp bài'; }
+    showExam(res, 'FINAL', '');
   } catch (e) { $('finalQuestions').innerHTML = '<p class="notice">' + esc(e.message) + '</p>'; $('finalIntro').hidden = false; }
 }
 
@@ -676,11 +623,51 @@ function submitFinal() { submitAnswers('FINAL'); }
 
 function loadingHtml() { return '<div class="loading"><div class="spinner"></div>Đang tạo đề ngẫu nhiên từ ngân hàng câu hỏi…</div>'; }
 
-function showExam(res, type) {
+/* Bài đang làm lưu trên thiết bị (đề không kèm đáp án), để tải lại trang không mất bài */
+const DRAFT_TTL = 6 * 3600 * 1000; // bằng thời hạn giữ đề trên máy chủ (CONFIG.TTL)
+function clearDraft(type) { localStorage.removeItem('hocai_draft_' + type); }
+function readDraft(type, videoId) {
+  try {
+    const d = JSON.parse(localStorage.getItem('hocai_draft_' + type));
+    return d && currentUser && d.phone === currentUser.phone && d.videoId === videoId && Date.now() - d.startedAt < DRAFT_TTL ? d : null;
+  } catch (e) { return null; }
+}
+function saveDraft() {
+  const x = currentExam;
+  try {
+    localStorage.setItem('hocai_draft_' + x.type, JSON.stringify({ phone: currentUser.phone, videoId: x.videoId, startedAt: x.startedAt, res: x.res, answers: collectAnswers(x) }));
+    x.saved = true;
+  } catch (e) { x.saved = false; } // trình duyệt chặn lưu trữ: vẫn hỏi lại khi rời trang
+}
+function restoreExam(type, videoId) {
+  const d = readDraft(type, videoId);
+  if (!d) return false;
+  if (type === 'MODUL') moduleAllowed = videoId;
+  showExam(d.res, type, videoId, d.startedAt);
+  d.res.questions.forEach((q, qi) => {
+    const r = document.querySelector('input[name="q_' + type + '_' + qi + '"][value="' + Number(d.answers[q.quizId]) + '"]');
+    if (r) r.checked = true;
+  });
+  updateExamProgress();
+  toast('Đã mở lại bài đang làm dở.');
+  return true;
+}
+function collectAnswers(exam) {
+  const answers = {};
+  exam.questions.forEach((q, qi) => {
+    const c = document.querySelector('input[name="q_' + exam.type + '_' + qi + '"]:checked');
+    if (c) answers[q.quizId] = Number(c.value);
+  });
+  return answers;
+}
+
+function showExam(res, type, videoId, startedAt) {
   const ui = EXAM_UI[type], box = $(ui.q);
   if (!res.success) { box.innerHTML = '<p class="notice">' + esc(res.message) + '</p>'; $(ui.b).hidden = true; return; }
   const need = type === 'MODUL' ? Math.min(7, Math.ceil(res.totalQuestions * 0.7)) : Math.min(20, Math.ceil(res.totalQuestions * 2 / 3));
-  currentExam = { id: res.examId, type: type, questions: res.questions, need: need };
+  currentExam = { id: res.examId, type: type, questions: res.questions, need: need, res: res, videoId: videoId, startedAt: startedAt || Date.now() };
+  $(ui.bar).hidden = false;
+  const b = $(ui.b); b.hidden = false; b.disabled = false; b.textContent = 'Nộp bài';
   const sub = res.totalQuestions + ' câu, đạt từ ' + need + ' câu đúng' + (type === 'FINAL' ? '. Không giới hạn thời gian.' : '.');
   if (type === 'FINAL') $('finalSub').textContent = sub; else $('moduleSub').textContent = sub;
   box.innerHTML = res.questions.map((q, qi) =>
@@ -695,23 +682,29 @@ function showExam(res, type) {
 function updateExamProgress() {
   if (!currentExam) return;
   const t = currentExam.type;
-  const done = currentExam.questions.filter((q, qi) => document.querySelector('input[name="q_' + t + '_' + qi + '"]:checked')).length;
+  const done = Object.keys(collectAnswers(currentExam)).length;
+  saveDraft();
   $(EXAM_UI[t].p).textContent = 'Đã trả lời ' + done + ' / ' + currentExam.questions.length;
 }
 
 async function submitAnswers(type) {
   if (!currentExam || (type && currentExam.type !== type)) return;
   const exam = currentExam, t = exam.type, ui = EXAM_UI[t];
-  const answers = {};
-  let unanswered = 0;
-  exam.questions.forEach((q, qi) => {
-    const c = document.querySelector('input[name="q_' + t + '_' + qi + '"]:checked');
-    if (c) answers[q.quizId] = Number(c.value); else unanswered++;
-  });
+  const answers = collectAnswers(exam);
+  const unanswered = exam.questions.length - Object.keys(answers).length;
   if (unanswered && !confirm('Còn ' + unanswered + ' câu chưa trả lời. Vẫn nộp bài?')) return;
 
   await withBusy(ui.b, 'Đang chấm', async () => {
-    const r = await api('submitExam', token, exam.id, answers);
+    let r;
+    try { r = await api('submitExam', token, exam.id, answers); }
+    catch (e) {
+      if (e.code === 'EXAM_EXPIRED') { // đề không còn dùng được: bỏ bản lưu, cho làm đề mới
+        clearDraft(t); currentExam = null;
+        if (t === 'FINAL') resetFinalPage(); else beginModuleExam();
+      }
+      throw e;
+    }
+    clearDraft(t);
     currentExam = null;
     $(ui.b).hidden = true;
     $(ui.p).textContent = 'Lần làm bài thứ ' + r.attempt;
@@ -1031,3 +1024,59 @@ function initials(name) { const p = String(name || '').replace(/[^\p{L}\s]/gu, '
 function $(id) { return document.getElementById(id); }
 function fmt(n) { n = Math.floor(Number(n) || 0); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+/* ================= MỞ NGOÀI ZALO & BIỂU TƯỢNG MÀN HÌNH ================= */
+
+const UA = navigator.userAgent;
+const IS_ANDROID = /Android/i.test(UA);
+const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1); // iPad tự nhận là Mac
+const IS_MAC_SAFARI = /Macintosh/.test(UA) && /Safari/.test(UA) && !/Chrom|Edg|Firefox/.test(UA);
+const IS_ZALO = /Zalo/i.test(UA) && (IS_ANDROID || IS_IOS);
+const IS_STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const LS_HIDE_INSTALL = 'hocai_hide_install';
+let installPrompt = null;
+
+/** Địa chỉ đặc biệt để hệ điều hành mở trang bằng Chrome hoặc Safari thay vì trình duyệt trong Zalo. */
+function outsideUrl() {
+  const url = location.origin + location.pathname + location.hash;
+  return IS_ANDROID
+    ? url.replace(/^https?:/, 'intent:') + '#Intent;scheme=https;action=android.intent.action.VIEW;package=com.android.chrome;end'
+    : 'x-safari-' + url;
+}
+function openOutside() { location.href = outsideUrl(); }
+
+async function copyPageLink(btn) {
+  try { await navigator.clipboard.writeText(location.origin + location.pathname); btn.textContent = 'Đã chép, dán vào trình duyệt để mở'; }
+  catch (e) { btn.textContent = 'Không chép được, hãy dùng dấu ⋯ của Zalo'; }
+}
+
+async function installApp() {
+  if (IS_ZALO) { openDialog('zaloDialog'); return; }
+  if (!installPrompt) { // iPhone, Safari và trình duyệt chưa sẵn sàng: chỉ thêm được bằng tay
+    const guide = IS_IOS ? 'installIos' : IS_ANDROID ? 'installAndroid' : IS_MAC_SAFARI ? 'installMac' : 'installDesktop';
+    document.querySelectorAll('#installDialog .steps').forEach(o => { o.hidden = o.id !== guide; });
+    openDialog('installDialog');
+    return;
+  }
+  const p = installPrompt;
+  installPrompt = null; // mỗi lời mời chỉ dùng được một lần
+  p.prompt();
+  if ((await p.userChoice).outcome === 'accepted') hideInstallBar();
+}
+function hideInstallBar() { $('installBar').hidden = true; localStorage.setItem(LS_HIDE_INSTALL, '1'); }
+
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+window.addEventListener('appinstalled', () => { hideInstallBar(); toast('Đã thêm biểu tượng Học AI ra màn hình.'); });
+
+window.addEventListener('DOMContentLoaded', () => {
+  if (IS_ZALO) {
+    if (sessionStorage.getItem('hocai_zalo_asked')) return;
+    sessionStorage.setItem('hocai_zalo_asked', '1');
+    openDialog('zaloDialog');
+    if (IS_ANDROID) openOutside(); // iPhone chỉ cho mở ngoài khi người dùng bấm nút
+    return;
+  }
+  if (IS_STANDALONE) return;
+  $('installLink').hidden = false;
+  $('installBar').hidden = !!localStorage.getItem(LS_HIDE_INSTALL);
+});
