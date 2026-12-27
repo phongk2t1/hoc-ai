@@ -523,7 +523,7 @@ dialog.sheet-fallback[open] { position: fixed; inset: 0; margin: auto; z-index: 
 }
 @media (max-width: 1080px) {
   .welcome-inner { padding-bottom: 290px; }
-  .welcome-art { width: 100%; height: 330px; -webkit-mask-image: linear-gradient(transparent, #000 11%); mask-image: linear-gradient(transparent, #000 11%); }
+  .welcome-art { width: 100%; height: max(330px, 43.1vw); -webkit-mask-image: linear-gradient(transparent, #000 11%); mask-image: linear-gradient(transparent, #000 11%); }
   .course { grid-template-columns: minmax(0, 1fr) 330px; }
 }
 @media (max-width: 900px) {
