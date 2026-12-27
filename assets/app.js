@@ -384,7 +384,35 @@ function updateRing() {
   $('ringPct').textContent = Math.round(done / total * 100) + '%';
   $('pathHello').textContent = currentUser ? 'Chào ' + (String(currentUser.fullName || '').trim().split(/\s+/).pop() || 'bạn') : 'Lộ trình khóa học';
   $('pathSummary').textContent = currentUser ? done + ' trên ' + videoList.length + ' bài đã hoàn thành' : videoList.length + ' bài học';
+  updateStudyBar();
 }
+
+/** Nhắc học viên đã xong bao nhiêu, bài nào đang dở và nên học tiếp bài nào. */
+function updateStudyBar() {
+  if (!currentUser || !videoList.length) return;
+  const total = videoList.length, left = videoList.filter(v => !v.completed), done = total - left.length;
+  const partial = left.filter(v => v.resumeTime > 10).map(v => videoList.indexOf(v) + 1);
+  const next = left[0], btn = $('btnStudyNext');
+  $('studyDone').textContent = left.length ? 'Bạn đã hoàn thành ' + done + ' trên ' + total + ' bài' : 'Bạn đã hoàn thành cả ' + total + ' bài';
+  $('studyHint').textContent = !left.length ? 'Còn bước cuối: thi hết môn.'
+    : 'Còn ' + left.length + ' bài.' + (partial.length ? ' Đang học dở bài ' + partial.join(', ') + '.' : '');
+  $('studyFill').style.width = done / total * 100 + '%';
+  btn.hidden = next === currentVideo;
+  btn.textContent = next ? (next.resumeTime > 10 ? 'Học tiếp bài ' : 'Học bài ') + (videoList.indexOf(next) + 1) : 'Thi hết môn';
+  btn.onclick = next ? () => { selectVideo(next); $('playerFrame').scrollIntoView(); } : startFinalExam;
+}
+
+/** Ẩn danh sách bài để video rộng hết khung; nhớ lựa chọn cho lần sau. */
+function togglePath(saved) {
+  const hide = saved || !$('course').classList.contains('wide'), label = hide ? 'Hiện danh sách bài' : 'Ẩn danh sách bài';
+  $('course').classList.toggle('wide', hide);
+  $('btnTogglePath').textContent = $('ctlPath').title = label;
+  $('ctlPath').setAttribute('aria-label', label);
+  $('btnTogglePath').setAttribute('aria-expanded', String(!hide));
+  try { localStorage.setItem('hocai_hide_path', hide ? '1' : ''); } catch (e) { /* chế độ riêng tư */ }
+  if (hide && !saved) $('playerFrame').scrollIntoView();
+}
+try { if (localStorage.getItem('hocai_hide_path')) togglePath(true); } catch (e) { /* chế độ riêng tư */ }
 
 function canSkip() { return currentUser && (currentUser.isAdmin || (currentVideo && currentVideo.completed)); }
 
@@ -393,6 +421,7 @@ function selectVideo(video, initial) {
   currentVideo = video;
   const idx = videoList.indexOf(video);
   renderPath();
+  updateStudyBar();
   $('lessonMeta').textContent = 'Bài ' + (idx + 1) + ' trên ' + videoList.length + (video.category && video.category !== video.title ? '. Chủ đề: ' + video.category : '');
   $('lessonTitle').textContent = video.title;
   $('btnNext').hidden = idx >= videoList.length - 1;
@@ -519,15 +548,49 @@ function onPlayerStateChange(ev) {
 
 /* ---------- Trình phát riêng: che kín giao diện YouTube ---------- */
 
-/** Khung YouTube cao gấp 3 lần khung nhìn nên tên kênh và logo nằm ngoài vùng thấy được; chiều rộng theo tỉ lệ video để không cắt hình. */
+/** Vùng có hình trong ảnh: bỏ các cột, hàng đen kịt ở mép. Trả về [trái, trên, phải, dưới] hoặc null. */
+function pictureBox(px, w, h) {
+  const cols = new Array(w).fill(0), rows = new Array(h).fill(0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = (y * w + x) * 4;
+    if (Math.max(px[p], px[p + 1], px[p + 2]) > 20) { cols[x]++; rows[y]++; }
+  }
+  const lit = (a, min) => [a.findIndex(n => n > min), a.length - [...a].reverse().findIndex(n => n > min)];
+  const [l, r] = lit(cols, h * .06), [t, b] = lit(rows, w * .06);
+  return l < 0 || t < 0 ? null : [l, t, r, b];
+}
+
+/**
+ * Phóng video cho vùng có hình vừa khít khung: nhiều bài quay qua Meet có dải đen nằm sẵn bên phải và phía dưới.
+ * shortcut: chỉ xét 3 khung hình xem trước của YouTube, cần xem lại nếu có video đổi cỡ hình giữa chừng.
+ */
 async function fitVideo(id) {
-  let ratio = 4 / 3; // không hỏi được tỉ lệ thì chọn khung hẹp: hình nhỏ hơn nhưng không mất góc nào
+  const css = {}, poster = $('playerPoster').style;
   try {
-    const r = await (await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://youtu.be/' + id))).json();
-    if (r.width > 0 && r.height > 0) ratio = r.width / r.height;
-    if (Math.abs(ratio - 16 / 9) < .02) ratio = 16 / 9; // YouTube làm tròn kích thước
-  } catch (e) { /* giữ mặc định */ }
-  if (currentVideo && currentVideo.youtubeId === id) $('playerFrame').style.setProperty('--ratio', ratio);
+    const boxes = await Promise.all([1, 2, 3].map(async n => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.src = 'https://i.ytimg.com/vi/' + encodeURIComponent(id) + '/hq' + n + '.jpg';
+      await im.decode();
+      const c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = 480; c.height = 360;
+      g.drawImage(im, 0, 0, 480, 360);
+      return pictureBox(g.getImageData(0, 0, 480, 360).data, 480, 360);
+    }));
+    const ok = boxes.filter(Boolean), edge = (k, f) => f(...ok.map(b => b[k]));
+    const l = edge(0, Math.min), t = edge(1, Math.min), w = edge(2, Math.max) - l, h = edge(3, Math.max) - t;
+    if (w > 160 && h > 160) { // nhỏ hơn nữa thì không tin được, giữ nguyên khung mặc định
+      const full = h > 350 ? w : 480; // video đứng: hình chạm mép trên dưới chứ không chạm hai bên
+      css['--fw'] = full / w; css['--fh'] = full / h;
+      css['--dx'] = (l + w / 2 - 240) / full; css['--dy'] = (t + h / 2 - 180) / full;
+      css['--ar'] = Math.min(2, Math.max(4 / 3, w / h));
+      css.size = 48000 / w + '% ' + 36000 / h + '%';
+      css.pos = (w < 480 ? l / (480 - w) * 100 : 50) + '% ' + (h < 360 ? t / (360 - h) * 100 : 50) + '%';
+    }
+  } catch (e) { /* không tải được ảnh: giữ khung mặc định, hình nhỏ hơn nhưng không mất góc nào */ }
+  if (!currentVideo || currentVideo.youtubeId !== id) return;
+  ['--fw', '--fh', '--dx', '--dy', '--ar'].forEach(k => $('playerFrame').style.setProperty(k, css[k] ?? ''));
+  poster.backgroundSize = css.size || ''; poster.backgroundPosition = css.pos || '';
 }
 
 function setPlayingState(state) {
