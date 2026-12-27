@@ -6,6 +6,11 @@ const LS_TOKEN = 'hocai_token';
 const LS_PHONE = 'study_user_phone';
 const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>',
+  vol: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  full: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   logout: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 };
 
@@ -78,7 +83,7 @@ const SS_PHONE = 'hocai_pending_phone';
 window.addEventListener('DOMContentLoaded', async () => {
   if (CFG.TEACHER_IMAGE_URL) {
     const img = $('teacherImg');
-    img.onload = () => { $('teacherFig').hidden = false; $('heroPath').hidden = true; };
+    img.onload = () => { $('teacherFig').hidden = false; };
     img.src = CFG.TEACHER_IMAGE_URL;
   }
   if (CFG.CONTACT_EMAIL) { $('contactLink').href = 'mailto:' + CFG.CONTACT_EMAIL; $('contactLink').textContent = CFG.CONTACT_EMAIL; }
@@ -152,6 +157,7 @@ function route() {
   $('finalBar').hidden = $('finalBar').hidden || view !== 'viewFinal';
   if (view !== 'viewModule') $('moduleBar').hidden = true;
   if (view !== 'viewFinal') $('finalBar').hidden = true;
+  if (view !== 'viewHome' && $('playerFrame').classList.contains('fake-full')) toggleFullscreen();
   if (view !== 'viewHome' && player && typeof player.pauseVideo === 'function') { try { player.pauseVideo(); } catch (e) {} }
   window.scrollTo(0, 0);
 
@@ -347,7 +353,6 @@ async function loadCourseVideos() {
     const data = await api('getCourseData', token);
     videoList = data.videos || [];
     $('factLessons').textContent = videoList.length || 16;
-    renderHeroPath();
     renderPath();
     updateRing();
     if (videoList.length && !currentVideo) selectVideo(videoList.find(v => !v.completed) || videoList[0], true);
@@ -373,15 +378,11 @@ function renderPath() {
   });
 }
 
-function renderHeroPath() {
-  const show = 6, ol = $('heroPathList');
-  ol.innerHTML = videoList.slice(0, show).map((v, i) => '<li><span class="node">' + (i + 1) + '</span><span>' + esc(v.title) + '</span></li>').join('') +
-    (videoList.length > show ? '<li class="more"><span class="node">+' + (videoList.length - show) + '</span><span>bài học tiếp theo</span></li>' : '');
-}
-
 function updateRing() {
   const done = videoList.filter(v => v.completed).length, total = videoList.length || 1;
   $('ringFill').style.strokeDashoffset = String(119.4 * (1 - done / total));
+  $('ringPct').textContent = Math.round(done / total * 100) + '%';
+  $('pathHello').textContent = currentUser ? 'Chào ' + (String(currentUser.fullName || '').trim().split(/\s+/).pop() || 'bạn') : 'Lộ trình khóa học';
   $('pathSummary').textContent = currentUser ? done + ' trên ' + videoList.length + ' bài đã hoàn thành' : videoList.length + ' bài học';
 }
 
@@ -404,6 +405,11 @@ function selectVideo(video, initial) {
 
   if (!currentUser) { applyLockState(); return; }
   if (!video.youtubeId) { toast('Bài học này chưa có video.', true); return; }
+  $('playerPoster').style.backgroundImage = 'url("https://i.ytimg.com/vi/' + encodeURIComponent(video.youtubeId) + '/hqdefault.jpg")';
+  $('playerControls').hidden = false;
+  $('playerFrame').classList.remove('is-started');
+  setPlayingState(-1);
+  fitVideo(video.youtubeId);
   if (isPlayerReady) player.loadVideoById({ videoId: video.youtubeId, startSeconds: resumeSec });
   else pendingVideo = { id: video.youtubeId, start: resumeSec };
   startProgressLock();
@@ -442,10 +448,11 @@ function setWatch(cur, dur) {
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('player', {
     height: '100%', width: '100%', videoId: '',
-    playerVars: { playsinline: 1, rel: 0, iv_load_policy: 3, origin: location.origin },
+    playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, origin: location.origin },
     events: {
       onReady: () => {
         isPlayerReady = true;
+        const fr = player.getIframe(); fr.title = 'Video bài học'; fr.tabIndex = -1;
         if (pendingVideo) { player.loadVideoById({ videoId: pendingVideo.id, startSeconds: pendingVideo.start }); pendingVideo = null; }
       },
       onStateChange: onPlayerStateChange
@@ -478,6 +485,7 @@ function startProgressLock() {
     if (!player || typeof player.getCurrentTime !== 'function') return;
     if (!trackProgress()) return;
     setWatch(player.getCurrentTime(), videoDuration);
+    updateControls(player.getCurrentTime(), videoDuration);
     if ($('btnModuleExam').disabled && watchedEnough()) updateExamButton();
   }, 500);
 }
@@ -497,6 +505,7 @@ function saveProgressNow(playing) {
 }
 
 function onPlayerStateChange(ev) {
+  setPlayingState(ev.data);
   if (ev.data === YT.PlayerState.PAUSED) saveProgressNow(false);
   if (ev.data === YT.PlayerState.ENDED) {
     if (!trackProgress() || (!canSkip() && !watchedEnough())) { player.playVideo(); return; } // kéo thẳng đến cuối: chưa tính là xem hết, phát tiếp chỗ cũ
@@ -508,13 +517,107 @@ function onPlayerStateChange(ev) {
   }
 }
 
-function togglePlay() {
-  if (!currentUser || !player || typeof player.getPlayerState !== 'function') return;
-  const st = player.getPlayerState();
-  if (st === 1 || st === 3) player.pauseVideo(); else player.playVideo();
+/* ---------- Trình phát riêng: che kín giao diện YouTube ---------- */
+
+/** Khung YouTube cao gấp 3 lần khung nhìn nên tên kênh và logo nằm ngoài vùng thấy được; chiều rộng theo tỉ lệ video để không cắt hình. */
+async function fitVideo(id) {
+  let ratio = 4 / 3; // không hỏi được tỉ lệ thì chọn khung hẹp: hình nhỏ hơn nhưng không mất góc nào
+  try {
+    const r = await (await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://youtu.be/' + id))).json();
+    if (r.width > 0 && r.height > 0) ratio = r.width / r.height;
+    if (Math.abs(ratio - 16 / 9) < .02) ratio = 16 / 9; // YouTube làm tròn kích thước
+  } catch (e) { /* giữ mặc định */ }
+  if (currentVideo && currentVideo.youtubeId === id) $('playerFrame').style.setProperty('--ratio', ratio);
 }
 
+function setPlayingState(state) {
+  const f = $('playerFrame'), playing = state === 1;
+  if (playing) f.classList.add('is-started');
+  if (state === 0) f.classList.remove('is-started'); // hiện lại ảnh bìa, che video gợi ý
+  f.classList.toggle('is-playing', playing);
+  f.classList.toggle('is-buffering', state === 3);
+  $('ctlPlay').innerHTML = playing ? ICON.pause : ICON.play;
+  $('ctlPlay').setAttribute('aria-label', playing ? 'Tạm dừng' : 'Phát');
+  wakeControls();
+}
+
+function togglePlay() {
+  if (!currentUser || !player || typeof player.getPlayerState !== 'function') return;
+  if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo();
+}
+
+/** Cảm ứng: chạm lần đầu để hiện thanh điều khiển, chạm nữa mới dừng. */
+let shieldTouch = false;
+function shieldTap() {
+  const f = $('playerFrame');
+  if (shieldTouch && f.classList.contains('is-playing') && f.classList.contains('idle')) { wakeControls(); return; }
+  togglePlay();
+}
+
+function back10() { if (player && player.seekTo) { player.seekTo(Math.max(0, player.getCurrentTime() - 10), true); wakeControls(); } }
+
+let seekDrag = false;
+function seekTarget(v) { const t = Number(v) / 1000 * videoDuration; return canSkip() ? t : Math.min(t, maxTimeViewed); }
+function seekPreview(v) { seekDrag = true; drawControls(seekTarget(v), videoDuration); wakeControls(); }
+function seekFromBar(v) {
+  seekDrag = false;
+  if (!player || !videoDuration) return;
+  const t = seekTarget(v);
+  if (t < Number(v) / 1000 * videoDuration - 1) toast('Chỉ tua đến đoạn bạn đã xem. Hoàn thành bài kiểm tra để tua tự do.');
+  player.seekTo(t, true);
+  updateControls(t, videoDuration);
+}
+
+function updateControls(cur, dur) {
+  if (!dur || seekDrag) return;
+  $('ctlSeek').value = String(Math.round(cur / dur * 1000));
+  drawControls(cur, dur);
+}
+function drawControls(cur, dur) {
+  if (!dur) return;
+  $('ctlPlayed').style.width = Math.min(100, cur / dur * 100) + '%';
+  $('ctlWatched').style.width = (canSkip() ? 100 : Math.min(100, maxTimeViewed / dur * 100)) + '%';
+  $('ctlTime').textContent = fmt(cur);
+  $('ctlDur').textContent = fmt(dur);
+}
+
+function toggleMute() {
+  if (!player || typeof player.isMuted !== 'function') return;
+  const mute = !player.isMuted();
+  if (mute) player.mute(); else player.unMute();
+  $('ctlMute').innerHTML = mute ? ICON.muted : ICON.vol;
+}
+
+function setSpeed(v) { if (player && player.setPlaybackRate) player.setPlaybackRate(Number(v)); }
+
+function toggleFullscreen() {
+  const f = $('playerFrame');
+  if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  const go = f.requestFullscreen || f.webkitRequestFullscreen;
+  if (go && !f.classList.contains('fake-full')) {
+    Promise.resolve(go.call(f)).then(() => screen.orientation.lock('landscape')).catch(() => {}); // máy tính không xoay được màn hình: bỏ qua
+    return;
+  }
+  document.body.classList.toggle('no-scroll', f.classList.toggle('fake-full')); // iPhone không cho phóng to phần tử: tự phủ kín màn hình
+}
+
+let idleTimer = null;
+function wakeControls() {
+  const f = $('playerFrame');
+  f.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => f.classList.add('idle'), 2800);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  $('ctlPlay').innerHTML = ICON.play; $('ctlMute').innerHTML = ICON.vol; $('ctlFull').innerHTML = ICON.full;
+  $('playerShield').addEventListener('pointerdown', e => { shieldTouch = e.pointerType !== 'mouse'; });
+  $('playerFrame').addEventListener('pointermove', e => { if (e.pointerType === 'mouse') wakeControls(); });
+  $('playerControls').addEventListener('pointerdown', wakeControls);
+});
+
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('playerFrame').classList.contains('fake-full')) toggleFullscreen();
   if (!currentUser || document.querySelector('dialog[open]')) return;
   if (['input', 'textarea', 'select', 'button'].includes((e.target.tagName || '').toLowerCase())) return;
   if (e.code === 'Space' || e.key === 'k') { e.preventDefault(); togglePlay(); }
@@ -1054,18 +1157,24 @@ async function installApp() {
   if (IS_ZALO) { openDialog('zaloDialog'); return; }
   if (!installPrompt) { // iPhone, Safari và trình duyệt chưa sẵn sàng: chỉ thêm được bằng tay
     const guide = IS_IOS ? 'installIos' : IS_ANDROID ? 'installAndroid' : IS_MAC_SAFARI ? 'installMac' : 'installDesktop';
+    $('installWhy').hidden = !(IS_IOS || IS_ANDROID);
+    $('installWhy').textContent = !IS_IOS ? 'Trình duyệt chưa sẵn sàng cài bằng một nút. Đợi khoảng nửa phút, nút "Cài ngay" có thể hiện ra ở đây, hoặc làm theo 3 bước sau.'
+      : /CriOS|FxiOS|EdgiOS|FBA[NV]|Messenger|Instagram/.test(UA) ? 'Hãy mở trang này bằng Safari, rồi làm theo 3 bước sau.'
+      : 'iPhone không cho trang web tự cài. Bạn làm 3 bước này một lần, mất chưa đến nửa phút.';
+    $('btnInstallNow').hidden = true;
     document.querySelectorAll('#installDialog .steps').forEach(o => { o.hidden = o.id !== guide; });
     openDialog('installDialog');
     return;
   }
   const p = installPrompt;
+  if ($('installDialog').open) closeDialog('installDialog');
   installPrompt = null; // mỗi lời mời chỉ dùng được một lần
   p.prompt();
   if ((await p.userChoice).outcome === 'accepted') hideInstallBar();
 }
 function hideInstallBar() { $('installBar').hidden = true; localStorage.setItem(LS_HIDE_INSTALL, '1'); }
 
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; $('btnInstallNow').hidden = false; });
 window.addEventListener('appinstalled', () => { hideInstallBar(); toast('Đã thêm biểu tượng Học AI ra màn hình.'); });
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -1078,5 +1187,6 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   if (IS_STANDALONE) return;
   $('installLink').hidden = false;
+  if (IS_IOS) $('btnInstall').textContent = 'Cách thêm';
   $('installBar').hidden = !!localStorage.getItem(LS_HIDE_INSTALL);
 });

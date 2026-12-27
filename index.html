@@ -35,11 +35,30 @@
 
   <div id="viewHome">
   <div id="installBar" class="install-bar" hidden>
-    <p><b>Thêm Học AI ra màn hình</b>Chạm biểu tượng là học tiếp.</p>
-    <button class="btn btn-primary btn-sm" type="button" onclick="installApp()">Thêm</button>
+    <img src="assets/icon-180.png" alt="" width="44" height="44">
+    <p><b>Thêm Học AI ra màn hình</b><span>Chạm biểu tượng là học tiếp.</span></p>
+    <button id="btnInstall" class="btn btn-primary btn-sm" type="button" onclick="installApp()">Thêm</button>
     <button class="icon-btn" type="button" aria-label="Ẩn lời mời" onclick="hideInstallBar()">✕</button>
   </div>
   <section id="welcome" class="welcome">
+    <svg class="welcome-art" viewBox="0 0 1440 620" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="aGlow" cx="1150" cy="190" r="520" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFD27A"/><stop offset=".28" stop-color="#F19A6B" stop-opacity=".75"/><stop offset=".62" stop-color="#7A5BD0" stop-opacity=".35"/><stop offset="1" stop-color="#7A5BD0" stop-opacity="0"/></radialGradient>
+        <linearGradient id="aPeak" x1="0" y1="170" x2="0" y2="620" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7F95F2"/><stop offset="1" stop-color="#2C49B4"/></linearGradient>
+        <linearGradient id="aMid" x1="0" y1="420" x2="0" y2="620" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2F55CF"/><stop offset="1" stop-color="#16327F"/></linearGradient>
+        <linearGradient id="aFront" x1="0" y1="510" x2="0" y2="620" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#12307F"/><stop offset="1" stop-color="#0A2463"/></linearGradient>
+      </defs>
+      <rect width="1440" height="620" fill="url(#aGlow)"/>
+      <g fill="#fff"><circle cx="930" cy="150" r="1.8"/><circle cx="970" cy="54" r="2.2"/><circle cx="1040" cy="118" r="1.5"/><circle cx="1250" cy="48" r="1.8"/><circle cx="1330" cy="110" r="2.4"/><circle cx="1400" cy="200" r="1.7"/><circle cx="1392" cy="60" r="1.5"/></g>
+      <path d="M740 590C850 560 850 450 912 408C968 370 986 296 1040 250C1090 216 1120 178 1150 178C1186 178 1230 250 1290 296C1350 342 1400 332 1440 350V620H740Z" fill="url(#aPeak)"/>
+      <path d="M1150 178C1186 178 1230 250 1290 296C1350 342 1400 332 1440 350V620H1200C1120 500 1216 350 1150 178Z" fill="#1C348A" opacity=".5"/>
+      <path d="M420 606C600 580 740 530 860 494C1040 424 1180 480 1440 436V620H300Z" fill="url(#aMid)"/>
+      <path d="M0 566C220 510 460 566 700 550C960 532 1180 566 1440 524V620H0Z" fill="url(#aFront)"/>
+      <g fill="none" stroke="#fff" stroke-linecap="round"><path d="M780 606C900 560 1200 590 1206 526" stroke-width="16"/><path d="M1206 526C1212 462 930 476 950 416" stroke-width="11"/><path d="M950 416C966 366 1180 390 1172 330" stroke-width="7.5"/><path d="M1172 330C1166 288 1096 294 1114 248C1124 220 1148 208 1150 182" stroke-width="4.5"/></g>
+      <g fill="#E8A317" stroke="#fff"><circle cx="1206" cy="526" r="17" stroke-width="6"/><circle cx="950" cy="416" r="13" stroke-width="5"/><circle cx="1172" cy="330" r="9" stroke-width="4"/></g>
+      <path d="M1150 76l13.6 28.2 31 4.2-22.6 21.6 5.6 30.8-27.6-14.8-27.6 14.8 5.6-30.8-22.6-21.6 31-4.2z" fill="#FFC94D" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M0 604C360 574 760 624 1440 588V621H0Z" fill="var(--paper)"/>
+    </svg>
     <div class="welcome-inner">
       <div class="welcome-copy">
         <h1>Làm chủ trí tuệ nhân tạo trong công việc mỗi ngày</h1>
@@ -50,7 +69,7 @@
             <input id="heroPhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="0905 123 456" required>
             <button id="heroLoginBtn" class="btn btn-gold" type="submit">Bắt đầu học</button>
           </div>
-          <p class="hint">Lần đầu học? Sau khi nhập số, hệ thống sẽ hỏi họ tên và đơn vị công tác.</p>
+          <p class="hint">Đã học trước đây? Nhập lại đúng số cũ, tiến độ của bạn vẫn còn. Lần đầu học, hệ thống sẽ hỏi thêm họ tên và đơn vị.</p>
         </form>
         <ul class="facts">
           <li><b id="factLessons">16</b> bài học video</li>
@@ -65,18 +84,33 @@
           <span>Biến trí tuệ nhân tạo thành trợ thủ đắc lực trong công việc và cuộc sống.</span>
         </figcaption>
       </figure>
-      <div id="heroPath" class="hero-path" aria-label="Các bài học trong khóa">
-        <p class="hero-path-title">Lộ trình khóa học</p>
-        <ol id="heroPathList"></ol>
-        <p class="hero-path-end"><span class="node node-final" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.4 6.8 19.2l1-5.9L3.5 9.2l5.9-.8z" fill="currentColor"/></svg></span><b>Thi hết môn</b></p>
-      </div>
     </div>
   </section>
 
   <main id="course" class="course">
     <section class="stage" aria-label="Bài học đang xem">
-      <div id="playerFrame" class="player-frame locked">
-        <div id="player"></div>
+      <div id="playerFrame" class="player-frame locked" oncontextmenu="return false;">
+        <div class="player-view"><div id="player"></div></div>
+        <button id="playerShield" class="player-shield" type="button" aria-label="Phát hoặc tạm dừng video" onclick="shieldTap()"></button>
+        <div id="playerPoster" class="player-poster" aria-hidden="true">
+          <span class="poster-play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>
+        </div>
+        <div id="playerControls" class="player-controls" hidden>
+          <div class="ctl-seek">
+            <div class="ctl-seek-track"><span id="ctlWatched" class="ctl-watched"></span><span id="ctlPlayed" class="ctl-played"></span></div>
+            <input id="ctlSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="Vị trí video" oninput="seekPreview(this.value)" onchange="seekFromBar(this.value)">
+          </div>
+          <div class="ctl-row">
+            <button id="ctlPlay" class="ctl-btn" type="button" aria-label="Phát" onclick="togglePlay()"></button>
+            <button class="ctl-btn" type="button" aria-label="Lùi 10 giây" onclick="back10()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4v4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><text x="12.2" y="15" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor">10</text></svg></button>
+            <button id="ctlMute" class="ctl-btn" type="button" aria-label="Tắt hoặc bật tiếng" onclick="toggleMute()"></button>
+            <span class="ctl-time"><span id="ctlTime">0:00</span> / <span id="ctlDur">0:00</span></span>
+            <select id="ctlSpeed" class="ctl-speed" aria-label="Tốc độ phát" onchange="setSpeed(this.value)">
+              <option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+            </select>
+            <button id="ctlFull" class="ctl-btn" type="button" aria-label="Toàn màn hình" onclick="toggleFullscreen()"></button>
+          </div>
+        </div>
         <div id="lockScreen" class="lock-screen">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="4.5" y="10" width="15" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
           <p><b>Đăng nhập để xem video</b>Tiến độ học sẽ được lưu theo số điện thoại của bạn.</p>
@@ -103,11 +137,11 @@
 
     <aside class="path" aria-label="Lộ trình học">
       <div class="path-head">
-        <div class="ring" aria-hidden="true">
+        <div class="ring" aria-hidden="true"><b id="ringPct">0%</b>
           <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="ring-track"/><circle id="ringFill" cx="22" cy="22" r="19" class="ring-fill" stroke-dasharray="119.4" stroke-dashoffset="119.4"/></svg>
         </div>
         <div>
-          <h2>Lộ trình của bạn</h2>
+          <h2 id="pathHello">Lộ trình khóa học</h2>
           <p id="pathSummary">16 bài học</p>
         </div>
       </div>
@@ -264,15 +298,17 @@
       <button class="icon-btn" type="button" aria-label="Đóng" onclick="closeDialog('installDialog')">✕</button>
     </div>
     <div class="sheet-body">
+      <p id="installWhy" class="notice" hidden></p>
+      <button id="btnInstallNow" class="btn btn-primary btn-block" type="button" onclick="installApp()" hidden>Cài ngay</button>
       <ol id="installIos" class="steps" hidden>
-        <li>Bấm nút <b>Chia sẻ</b> (hình vuông có mũi tên lên). Nếu không thấy, bấm dấu <b>⋯</b> trước.</li>
-        <li>Kéo xuống, chọn <b>Thêm vào MH chính</b>.</li>
-        <li>Bấm <b>Thêm</b>. Lần đầu mở từ biểu tượng, nhập lại số điện thoại một lần.</li>
+        <li><svg class="step-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10H6v10h12V10h-2M12 15V3.5M8.5 7 12 3.5 15.5 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Bấm nút <b>Chia sẻ</b> trên thanh công cụ của Safari. Nếu không thấy, bấm dấu <b>⋯</b> trước.</span></li>
+        <li><svg class="step-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Kéo danh sách xuống, chọn <b>Thêm vào MH chính</b>. Nếu chưa có, bấm <b>Xem thêm</b>.</span></li>
+        <li><img class="step-ico" src="assets/icon-180.png" alt=""><span>Bấm <b>Thêm</b> ở góc trên. Biểu tượng Học AI hiện ngoài màn hình; lần đầu mở, nhập lại số điện thoại của bạn.</span></li>
       </ol>
       <ol id="installAndroid" class="steps" hidden>
-        <li>Bấm dấu <b>⋮</b> ở góc trên bên phải trình duyệt.</li>
-        <li>Chọn <b>Thêm vào màn hình chính</b> hoặc <b>Cài đặt ứng dụng</b>.</li>
-        <li>Bấm <b>Cài đặt</b> hoặc <b>Thêm</b>.</li>
+        <li><svg class="step-ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></g></svg><span>Bấm dấu <b>⋮</b> ở góc trên bên phải trình duyệt.</span></li>
+        <li><svg class="step-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Chọn <b>Thêm vào màn hình chính</b> hoặc <b>Cài đặt ứng dụng</b>.</span></li>
+        <li><img class="step-ico" src="assets/icon-180.png" alt=""><span>Bấm <b>Cài đặt</b> hoặc <b>Thêm</b>. Biểu tượng Học AI hiện ngoài màn hình.</span></li>
       </ol>
       <ol id="installMac" class="steps" hidden>
         <li>Trên thanh menu Safari, chọn <b>Tệp</b> (File).</li>
